@@ -611,10 +611,37 @@ function createLanguageModel(modelId: string): LanguageModelV3 {
             raw: undefined,
           };
 
+          let didSendTerminalPart = false;
+          let sawMessageStop = false;
+
+          const sendFinishAndClose = () => {
+            if (didSendTerminalPart) {
+              return;
+            }
+
+            controller.enqueue({
+              type: "finish",
+              usage,
+              finishReason,
+            });
+            controller.close();
+            didSendTerminalPart = true;
+          };
+
+          const sendErrorAndClose = (error: unknown) => {
+            if (didSendTerminalPart) {
+              return;
+            }
+
+            controller.enqueue({ type: "error", error });
+            controller.close();
+            didSendTerminalPart = true;
+          };
+
           controller.enqueue({ type: "stream-start", warnings: [] });
 
           try {
-            for await (const event of responseStream as AsyncIterable<RawMessageStreamEvent>) {
+            streamLoop: for await (const event of responseStream as AsyncIterable<RawMessageStreamEvent>) {
               if (options.includeRawChunks) {
                 controller.enqueue({ type: "raw", rawValue: event });
               }
@@ -787,20 +814,26 @@ function createLanguageModel(modelId: string): LanguageModelV3 {
                   break;
                 }
 
+                case "message_stop": {
+                  sawMessageStop = true;
+                  break streamLoop;
+                }
+
                 default:
                   break;
               }
             }
 
-            controller.enqueue({
-              type: "finish",
-              usage,
-              finishReason,
-            });
-            controller.close();
+            sendFinishAndClose();
           } catch (error) {
-            controller.enqueue({ type: "error", error });
-            controller.close();
+            // Some Anthropic-compatible endpoints can throw during stream teardown
+            // after a valid `message_stop` has already been received.
+            if (sawMessageStop) {
+              sendFinishAndClose();
+              return;
+            }
+
+            sendErrorAndClose(error);
           }
         },
       });

@@ -257,44 +257,61 @@ export async function POST(request: Request) {
       },
       generateId: generateUUID,
       onFinish: async ({ messages: finishedMessages }) => {
-        if (isToolApprovalFlow) {
-          for (const finishedMsg of finishedMessages) {
-            const existingMsg = uiMessages.find((m) => m.id === finishedMsg.id);
-            if (existingMsg) {
-              await updateMessage({
-                id: finishedMsg.id,
-                parts: finishedMsg.parts,
-              });
-            } else {
-              await saveMessages({
-                messages: [
-                  {
-                    id: finishedMsg.id,
-                    role: finishedMsg.role,
-                    parts: finishedMsg.parts,
-                    createdAt: new Date(),
-                    attachments: [],
-                    chatId: id,
-                  },
-                ],
-              });
+        try {
+          // User messages are already persisted before streaming starts.
+          // Filter them out in both branches to avoid duplicate inserts.
+          const nonUserMessages = finishedMessages.filter(
+            (msg) => msg.role !== "user"
+          );
+
+          if (isToolApprovalFlow) {
+            for (const finishedMsg of nonUserMessages) {
+              const existingMsg = uiMessages.find(
+                (m) => m.id === finishedMsg.id
+              );
+              if (existingMsg) {
+                await updateMessage({
+                  id: finishedMsg.id,
+                  parts: finishedMsg.parts,
+                });
+              } else {
+                await saveMessages({
+                  messages: [
+                    {
+                      id: finishedMsg.id,
+                      role: finishedMsg.role,
+                      parts: finishedMsg.parts,
+                      createdAt: new Date(),
+                      attachments: [],
+                      chatId: id,
+                    },
+                  ],
+                });
+              }
             }
+          } else if (nonUserMessages.length > 0) {
+            await saveMessages({
+              messages: nonUserMessages.map((currentMessage) => ({
+                id: currentMessage.id,
+                role: currentMessage.role,
+                parts: currentMessage.parts,
+                createdAt: new Date(),
+                attachments: [],
+                chatId: id,
+              })),
+            });
           }
-        } else if (finishedMessages.length > 0) {
-          await saveMessages({
-            messages: finishedMessages.map((currentMessage) => ({
-              id: currentMessage.id,
-              role: currentMessage.role,
-              parts: currentMessage.parts,
-              createdAt: new Date(),
-              attachments: [],
-              chatId: id,
-            })),
-          });
+        } catch (error) {
+          // Persistence issues should not break an already-completed stream.
+          console.error("Failed to persist chat messages:", error);
         }
       },
-      onError: (_error) => {
-        return "Oops, an error occurred!";
+      onError: (error) => {
+        return error instanceof Error
+          ? error.message
+          : typeof error === "string"
+            ? error
+            : "Oops, an error occurred!";
       },
     });
 

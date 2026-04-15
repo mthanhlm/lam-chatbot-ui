@@ -1,10 +1,10 @@
 export const DEFAULT_CHAT_MODEL = "minimax/MiniMax-M2.7";
 
 export const titleModel = {
-  id: "minimax/MiniMax-M2.7-highspeed",
-  name: "MiniMax M2.7 Highspeed",
+  id: "minimax/MiniMax-M2.7",
+  name: "MiniMax M2.7",
   provider: "minimax",
-  description: "Fast model for title generation",
+  description: "MiniMax model for title generation",
 };
 
 export type ModelCapabilities = {
@@ -27,13 +27,6 @@ export const chatModels: ChatModel[] = [
     name: "MiniMax M2.7",
     provider: "minimax",
     description: "Flagship MiniMax model with reasoning and tool use",
-    capabilities: { tools: true, vision: false, reasoning: true },
-  },
-  {
-    id: "minimax/MiniMax-M2.7-highspeed",
-    name: "MiniMax M2.7 Highspeed",
-    provider: "minimax",
-    description: "Fast variant of MiniMax M2.7",
     capabilities: { tools: true, vision: false, reasoning: true },
   },
   {
